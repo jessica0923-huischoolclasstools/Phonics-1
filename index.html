@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>可愛單字射擊遊戲</title>
+    <style>
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #87CEEB; /* 天空藍 */
+            font-family: 'Comic Sans MS', 'Arial Rounded MT Bold', sans-serif;
+            touch-action: none; /* 防止 iPad 上的縮放與滾動 */
+        }
+        
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* 3D 畫布 */
+        #game-canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* UI 介面 */
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none; /* 讓點擊穿透到畫布 */
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+
+        /* 頂部狀態列 */
+        #hud {
+            display: flex;
+            justify-content: space-between;
+            padding: 20px;
+            font-size: 28px;
+            color: #FFF;
+            text-shadow: 2px 2px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000;
+        }
+
+        #hud .badge {
+            background: rgba(255, 105, 180, 0.8);
+            padding: 10px 20px;
+            border-radius: 20px;
+            border: 3px solid #FFF;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.3);
+        }
+
+        /* 左側人質區域 */
+        #hostage-area {
+            position: absolute;
+            left: 20px;
+            top: 50%;
+            transform: translateY(-50%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        #hostage {
+            background: #FFF;
+            border: 5px solid #FFD700;
+            border-radius: 20px;
+            padding: 15px;
+            text-align: center;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.3);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            pointer-events: auto; /* 允許點擊（雖然不需要） */
+            animation: bounce 2s infinite;
+        }
+
+        #hostage-character {
+            font-size: 40px;
+            margin-bottom: 10px;
+        }
+
+        #picture-board {
+            background: #E6E6FA;
+            border: 3px dashed #9370DB;
+            border-radius: 10px;
+            width: 140px;
+            height: 140px;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            overflow: hidden;
+            position: relative;
+        }
+
+        #sprite-img {
+            width: 100%;
+            height: 100%;
+            background-image: url('截圖 2026-07-08 下午3.06.06.png');
+            background-size: 600% auto;
+            background-position-y: 0%;
+            background-repeat: no-repeat;
+        }
+
+        @keyframes bounce {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-10px); }
+        }
+
+        /* 遊戲結束畫面 */
+        #game-over {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.7);
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            pointer-events: auto;
+            color: white;
+            z-index: 10;
+        }
+
+        #game-over h1 {
+            font-size: 60px;
+            color: #FFD700;
+            text-shadow: 3px 3px 0 #FF4500;
+            margin-bottom: 10px;
+        }
+
+        #game-over p {
+            font-size: 40px;
+            margin-bottom: 30px;
+        }
+
+        button {
+            background: #32CD32;
+            color: white;
+            border: 4px solid #FFF;
+            padding: 15px 40px;
+            font-size: 30px;
+            border-radius: 30px;
+            cursor: pointer;
+            box-shadow: 0 6px 0 #228B22;
+            transition: all 0.1s;
+            font-family: inherit;
+        }
+
+        button:active {
+            transform: translateY(6px);
+            box-shadow: none;
+        }
+
+        /* 準心 */
+        #crosshair {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 40px;
+            height: 40px;
+            pointer-events: none;
+            opacity: 0.5;
+        }
+        #crosshair::before, #crosshair::after {
+            content: '';
+            position: absolute;
+            background: rgba(255, 255, 255, 0.8);
+        }
+        #crosshair::before { top: 18px; left: 0; width: 40px; height: 4px; }
+        #crosshair::after { top: 0; left: 18px; width: 4px; height: 40px; }
+
+        /* 開始畫面 (用來載入圖片) */
+        #setup-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: #87CEEB;
+            z-index: 20;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            color: white;
+        }
+        
+        .setup-btn {
+            background: #FF69B4;
+            color: white;
+            padding: 20px 40px;
+            font-size: 30px;
+            border-radius: 30px;
+            border: 4px solid white;
+            margin: 15px;
+            cursor: pointer;
+            box-shadow: 0 6px 0 #C71585;
+            transition: all 0.1s;
+            font-family: inherit;
+            display: inline-block;
+            text-align: center;
+        }
+        
+        .setup-btn:active {
+            transform: translateY(6px);
+            box-shadow: none;
+        }
+
+        #image-upload {
+            display: none;
+        }
+
+    </style>
+    <!-- 引入 Three.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- 引入灑花特效庫 -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+</head>
+<body>
+
+<div id="game-container">
+    <canvas id="game-canvas"></canvas>
+    
+    <div id="crosshair"></div>
+
+    <!-- 遊戲開始設定畫面 -->
+    <div id="setup-screen">
+        <h1 style="font-size: 50px; text-shadow: 3px 3px 0 #FF4500, -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000; margin-bottom: 40px; text-align: center;">可愛單字射擊遊戲</h1>
+        <p style="font-size: 24px; color: #333; background: rgba(255,255,255,0.8); padding: 10px 20px; border-radius: 15px; margin-bottom: 30px; text-align: center;">
+            因裝置安全限制，請點擊下方按鈕手動載入圖片！
+        </p>
+        
+        <label class="setup-btn" for="image-upload">🖼️ 載入您的專屬圖片</label>
+        <input type="file" id="image-upload" accept="image/*">
+        
+        <button class="setup-btn" style="background: #32CD32; box-shadow: 0 6px 0 #228B22;" onclick="startGame(false)">🎮 直接玩 (使用預設圖案)</button>
+    </div>
+
+    <!-- 加入音效標籤以支援多種瀏覽器格式 (解決 OGG 在 Safari 上的 NotSupportedError) -->
+    <audio id="applause-sound" preload="auto">
+        <source src="https://cdn.pixabay.com/audio/2022/11/05/audio_2452243e8c.mp3" type="audio/mpeg">
+        <source src="https://actions.google.com/sounds/v1/crowds/light_applause.ogg" type="audio/ogg">
+    </audio>
+
+    <div id="ui-layer">
+        <div id="hud">
+            <div class="badge">得分: <span id="score">0</span></div>
+            <div class="badge">回合: <span id="round">1</span>/10</div>
+        </div>
+        <div id="hostage-area">
+            <div id="hostage">
+                <div id="hostage-character">🥺救命!</div>
+                <div id="picture-board">
+                    <div id="sprite-img"></div>
+                    <span id="emoji-fallback" style="display:none; font-size: 80px;"></span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="game-over">
+        <h1>遊戲結束!</h1>
+        <p>你的總分是: <span id="final-score">0</span> / 100</p>
+        <button id="restart-btn" onclick="resetGame()">Try Again</button>
+    </div>
+</div>
+
+<script>
+    // --- 遊戲資料 ---
+    const vocabulary = [
+        { id: 0, word: 'cat', bgPos: '0%', emoji: '🐱' },
+        { id: 1, word: 'rat', bgPos: '20%', emoji: '🐭' },
+        { id: 2, word: 'mat', bgPos: '40%', emoji: '🟪' },
+        { id: 3, word: 'hat', bgPos: '60%', emoji: '🧢' },
+        { id: 4, word: 'bat', bgPos: '80%', emoji: '🦇' },
+        { id: 5, word: 'sat', bgPos: '100%', emoji: '👦' }
+    ];
+    
+    let currentRound = 1;
+    const maxRounds = 10;
+    let score = 0;
+    let targetWordObj = null;
+    let lastTargetId = -1; // 新增：記錄上一次的題目 ID，用來防止連續重複
+    let robots = [];
+    let isGameRunning = false;
+    let robotSpeed = 0.08;
+    let useCustomImage = false;
+    let uploadedImage = null;
+
+    // --- 拍手音效 ---
+    const applauseSound = document.getElementById('applause-sound');
+
+    // --- 語音功能 ---
+    function playVoice(text) {
+        if ('speechSynthesis' in window) {
+            // 先取消之前的發音，避免重疊延遲
+            window.speechSynthesis.cancel();
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.lang = 'en-US';
+            utterance.pitch = 1.5; // 提高音調，聽起來比較可愛
+            utterance.rate = 1.2;  // 稍微加快語速
+            window.speechSynthesis.speak(utterance);
+        }
+    }
+
+    // --- 處理圖片上傳與遊戲開始 ---
+    document.getElementById('image-upload').addEventListener('change', function(e) {
+        const file = e.target.files[0];
+        if (file) {
+            const imgUrl = URL.createObjectURL(file);
+            document.getElementById('sprite-img').style.backgroundImage = `url('${imgUrl}')`;
+            
+            // 載入圖片物件供 3D 材質切割使用
+            uploadedImage = new Image();
+            uploadedImage.onload = function() {
+                startGame(true);
+            };
+            uploadedImage.src = imgUrl;
+        }
+    });
+
+    function startGame(custom) {
+        // 解除 iOS/iPad 等行動裝置的語音限制 (需在使用者互動時初始化)
+        if ('speechSynthesis' in window) {
+            const warmup = new SpeechSynthesisUtterance('');
+            window.speechSynthesis.speak(warmup);
+        }
+        
+        useCustomImage = custom;
+        document.getElementById('setup-screen').style.display = 'none';
+        isGameRunning = true;
+        startRound();
+        animate();
+    }
+
+    // --- Three.js 設置 ---
+    const canvas = document.getElementById('game-canvas');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#87CEEB'); // 天空藍
+    scene.fog = new THREE.Fog('#87CEEB', 20, 60);
+
+    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+    camera.position.set(0, 5, 10);
+
+    const renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+
+    // 燈光
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+    scene.add(ambientLight);
+
+    const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+    dirLight.position.set(10, 20, 10);
+    dirLight.castShadow = true;
+    scene.add(dirLight);
+
+    // 地板 (草地)
+    const floorGeo = new THREE.PlaneGeometry(200, 200);
+    const floorMat = new THREE.MeshLambertMaterial({ color: '#90EE90' });
+    const floor = new THREE.Mesh(floorGeo, floorMat);
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    // 射線檢測 (Raycaster) 用於觸控/滑鼠點擊
+    const raycaster = new THREE.Raycaster();
+    const mouse = new THREE.Vector2();
+
+    // --- 遊戲邏輯函數 ---
+
+    // 創建帶有文字/圖片的材質
+    function createRobotTexture(itemObj) {
+        const tempCanvas = document.createElement('canvas');
+        tempCanvas.width = 256;
+        tempCanvas.height = 128;
+        const ctx = tempCanvas.getContext('2d');
+        
+        // 背景白底與邊框
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, 256, 128);
+        ctx.lineWidth = 8;
+        ctx.strokeStyle = '#333333';
+        ctx.strokeRect(0, 0, 256, 128);
+
+        if (useCustomImage && uploadedImage) {
+            // 自動從上傳的圖片中「切割」出對應的文字區域
+            const itemWidth = uploadedImage.width / 6;
+            const itemHeight = uploadedImage.height;
+            
+            const sx = itemObj.id * itemWidth;
+            const sy = itemHeight * 0.65; // 抓取底部 35% (文字區域)
+            const sw = itemWidth;
+            const sh = itemHeight * 0.35;
+            
+            // 將切割出來的文字圖片畫到機器人肚子的畫布上
+            ctx.drawImage(uploadedImage, sx, sy, sw, sh, 10, 10, 236, 108);
+        } else {
+            // 預設：使用文字渲染
+            const text = itemObj.word;
+            // 設定字型：優先使用類似圖片的無襯線圓潤字體
+            ctx.font = 'bold 85px "Century Gothic", "Comic Sans MS", "Arial Rounded MT Bold", Arial, sans-serif';
+            ctx.textBaseline = 'middle';
+            
+            // 計算總寬度以確保文字置中
+            let totalWidth = 0;
+            for (let i = 0; i < text.length; i++) {
+                totalWidth += ctx.measureText(text[i]).width;
+            }
+            
+            let startX = (256 - totalWidth) / 2;
+            const startY = 64; // 垂直置中 (128 / 2)
+
+            // 逐字繪製，完美還原圖片中的「黑-紅-黑」配色
+            for (let i = 0; i < text.length; i++) {
+                const char = text[i];
+                if (char === 'a') {
+                    ctx.fillStyle = '#FF0000'; // 中間的 'a' 為紅色
+                } else {
+                    ctx.fillStyle = '#000000'; // 前後子音為黑色
+                }
+                ctx.fillText(char, startX, startY);
+                startX += ctx.measureText(char).width; // 加上目前字母寬度，移動畫筆位置
+            }
+        }
+
+        const texture = new THREE.CanvasTexture(tempCanvas);
+        texture.minFilter = THREE.LinearFilter; // 讓材質顯示更清晰
+        return new THREE.MeshBasicMaterial({ map: texture });
+    }
+
+    // 創建可愛機器人
+    function createRobot(itemObj, xPosition, colorStr) {
+        const robotGroup = new THREE.Group();
+
+        // 身體 (圓柱體)
+        const bodyGeo = new THREE.CylinderGeometry(1.2, 1.2, 3, 32);
+        const bodyMat = new THREE.MeshLambertMaterial({ color: colorStr });
+        const body = new THREE.Mesh(bodyGeo, bodyMat);
+        body.position.y = 1.5;
+        body.castShadow = true;
+        robotGroup.add(body);
+
+        // 頭 (球體)
+        const headGeo = new THREE.SphereGeometry(1, 32, 32);
+        const headMat = new THREE.MeshLambertMaterial({ color: colorStr });
+        const head = new THREE.Mesh(headGeo, headMat);
+        head.position.y = 4;
+        head.castShadow = true;
+        robotGroup.add(head);
+
+        // 眼睛
+        const eyeGeo = new THREE.SphereGeometry(0.2, 16, 16);
+        const eyeMat = new THREE.MeshBasicMaterial({ color: '#000000' });
+        const eyeR = new THREE.Mesh(eyeGeo, eyeMat);
+        eyeR.position.set(0.4, 4.2, 0.9);
+        const eyeL = new THREE.Mesh(eyeGeo, eyeMat);
+        eyeL.position.set(-0.4, 4.2, 0.9);
+        robotGroup.add(eyeR);
+        robotGroup.add(eyeL);
+
+        // 文字看板 (放在肚子上)
+        const textGeo = new THREE.PlaneGeometry(2, 1);
+        const textMat = createRobotTexture(itemObj);
+        const textBoard = new THREE.Mesh(textGeo, textMat);
+        textBoard.position.set(0, 1.5, 1.21); // 稍微凸出於身體
+        robotGroup.add(textBoard);
+
+        // 設定位置
+        robotGroup.position.set(xPosition, 0, -40); // 從遠處走來
+
+        // 將資料綁定到群組及子物件，方便點擊判斷
+        const userData = { isRobot: true, id: itemObj.id, root: robotGroup };
+        robotGroup.userData = userData;
+        robotGroup.children.forEach(child => child.userData = userData);
+
+        scene.add(robotGroup);
+        return robotGroup;
+    }
+
+    // 隨機打亂陣列
+    function shuffleArray(array) {
+        for (let i = array.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [array[i], array[j]] = [array[j], array[i]];
+        }
+        return array;
+    }
+
+    // 開始新回合
+    function startRound() {
+        if (currentRound > maxRounds) {
+            endGame();
+            return;
+        }
+
+        document.getElementById('round').innerText = currentRound;
+        
+        // 清理舊機器人
+        robots.forEach(r => scene.remove(r));
+        robots = [];
+
+        // 選擇目標字彙 (確保不與上一次重複)
+        let availableTargets = vocabulary.filter(item => item.id !== lastTargetId);
+        shuffleArray(availableTargets);
+        targetWordObj = availableTargets[0];
+        lastTargetId = targetWordObj.id; // 更新記錄，讓下一回合可以避開這個題目
+        
+        // 準備機器人身上的選項：1個正確答案 + 2個錯誤答案
+        let otherOptions = vocabulary.filter(item => item.id !== targetWordObj.id);
+        shuffleArray(otherOptions);
+        
+        const itemOptions = [targetWordObj, otherOptions[0], otherOptions[1]];
+        shuffleArray(itemOptions); // 打亂這3個機器人的排列順序
+
+        // 更新人質手上的圖片
+        if (useCustomImage) {
+            document.getElementById('sprite-img').style.display = 'block';
+            document.getElementById('emoji-fallback').style.display = 'none';
+            document.getElementById('sprite-img').style.backgroundPositionX = targetWordObj.bgPos;
+        } else {
+            document.getElementById('sprite-img').style.display = 'none';
+            document.getElementById('emoji-fallback').style.display = 'block';
+            document.getElementById('emoji-fallback').innerText = targetWordObj.emoji;
+            document.getElementById('picture-board').style.alignItems = 'center';
+        }
+
+        // 生成 3 個機器人
+        const colors = ['#FF6347', '#4682B4', '#FFD700']; // 紅、藍、黃
+        shuffleArray(colors);
+
+        robots.push(createRobot(itemOptions[0], -4, colors[0])); // 左
+        robots.push(createRobot(itemOptions[1], 0, colors[1]));  // 中
+        robots.push(createRobot(itemOptions[2], 4, colors[2]));  // 右
+
+        // 回合隨進度加快
+        robotSpeed = 0.08 + (currentRound * 0.005);
+    }
+
+    // 遊戲結束
+    function endGame() {
+        isGameRunning = false;
+        document.getElementById('final-score').innerText = score;
+        document.getElementById('game-over').style.display = 'flex';
+
+        // 滿分 100 分慶祝特效
+        if (score === 100) {
+            // 立即播放滿分語音
+            playVoice("Perfect! One hundred points!");
+
+            // 播放拍手聲音並捕捉可能的錯誤 (避免 Unhandled Promise Rejection)
+            applauseSound.currentTime = 0;
+            const playPromise = applauseSound.play();
+            if (playPromise !== undefined) {
+                playPromise.catch(error => {
+                    console.warn("音效播放失敗或不支援:", error);
+                    // playVoice("Perfect! One hundred points!"); // 已移至上方，避免重複播放
+                });
+            }
+
+            // 灑花特效 (持續 3 秒)
+            let duration = 3 * 1000;
+            let end = Date.now() + duration;
+
+            (function frame() {
+                // 從左邊噴發
+                confetti({
+                    particleCount: 5,
+                    angle: 60,
+                    spread: 55,
+                    origin: { x: 0, y: 0.8 },
+                    zIndex: 100
+                });
+                // 從右邊噴發
+                confetti({
+                    particleCount: 5,
+                    angle: 120,
+                    spread: 55,
+                    origin: { x: 1, y: 0.8 },
+                    zIndex: 100
+                });
+
+                if (Date.now() < end) {
+                    requestAnimationFrame(frame);
+                }
+            }());
+        } else {
+            // 沒滿分時給予一般語音鼓勵
+            playVoice("Game Over!");
+        }
+    }
+
+    // 重新開始
+    function resetGame() {
+        // 停止拍手音效 (如果還在播的話)
+        if (!applauseSound.paused) {
+            applauseSound.pause();
+            applauseSound.currentTime = 0;
+        }
+        
+        currentRound = 1;
+        score = 0;
+        lastTargetId = -1; // 遊戲重新開始時，也要重置題目記錄
+        document.getElementById('score').innerText = score;
+        document.getElementById('game-over').style.display = 'none';
+        isGameRunning = true;
+        startRound();
+    }
+
+    // 處理射擊 (點擊/觸控)
+    function handleShoot(event) {
+        if (!isGameRunning) return;
+
+        // 取得點擊座標 (支援觸控和滑鼠)
+        let clientX, clientY;
+        if (event.changedTouches) {
+            clientX = event.changedTouches[0].clientX;
+            clientY = event.changedTouches[0].clientY;
+        } else {
+            clientX = event.clientX;
+            clientY = event.clientY;
+        }
+
+        // 轉換為標準化設備座標 (-1 到 +1)
+        mouse.x = (clientX / window.innerWidth) * 2 - 1;
+        mouse.y = -(clientY / window.innerHeight) * 2 + 1;
+
+        raycaster.setFromCamera(mouse, camera);
+
+        // 偵測與機器人的碰撞
+        let objectsToIntersect = [];
+        robots.forEach(r => objectsToIntersect.push(...r.children));
+
+        const intersects = raycaster.intersectObjects(objectsToIntersect);
+
+        if (intersects.length > 0) {
+            const hitObject = intersects[0].object;
+            if (hitObject.userData && hitObject.userData.isRobot) {
+                const hitId = hitObject.userData.id;
+                const rootGroup = hitObject.userData.root;
+
+                if (hitId === targetWordObj.id) {
+                    // 答對了
+                    playVoice('Good!');
+                    score += 10;
+                    document.getElementById('score').innerText = score;
+                    
+                    // 讓機器人向後倒下 (簡單動畫效果代替)
+                    rootGroup.rotation.x = -Math.PI / 2;
+                    rootGroup.position.y = -1;
+
+                    // 延遲後進入下一回合
+                    isGameRunning = false;
+                    setTimeout(() => {
+                        currentRound++;
+                        isGameRunning = true;
+                        startRound();
+                    }, 800);
+                } else {
+                    // 答錯了，機器人變灰色並倒下，不給分
+                    playVoice('Oh no!');
+                    rootGroup.children.forEach(c => {
+                        if(c.material && c.material.color) c.material.color.setHex(0x555555);
+                    });
+                    rootGroup.rotation.x = Math.PI / 2;
+                    
+                    isGameRunning = false;
+                    setTimeout(() => {
+                        currentRound++;
+                        isGameRunning = true;
+                        startRound();
+                    }, 800);
+                }
+            }
+        }
+    }
+
+    // 事件監聽
+    window.addEventListener('mousedown', handleShoot);
+    window.addEventListener('touchstart', handleShoot, { passive: false });
+
+    // 視窗大小改變自適應
+    window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // --- 動畫迴圈 ---
+    let time = 0;
+    function animate() {
+        requestAnimationFrame(animate);
+
+        if (isGameRunning) {
+            time += 0.1;
+            
+            // 移動機器人
+            let passedCamera = false;
+            robots.forEach((robot, index) => {
+                robot.position.z += robotSpeed;
+                
+                // 走路的上下浮動動畫
+                robot.position.y = Math.abs(Math.sin(time + index)) * 0.5;
+
+                // 如果機器人走到鏡頭後面了 (沒射擊)
+                if (robot.position.z > 12) {
+                    passedCamera = true;
+                }
+            });
+
+            // 錯過射擊時間
+            if (passedCamera) {
+                currentRound++;
+                startRound();
+            }
+        }
+
+        renderer.render(scene, camera);
+    }
+
+    // 啟動遊戲
+    window.onload = () => {
+        // 移除自動啟動，等待玩家點擊按鈕或上傳圖片
+    };
+
+</script>
+</body>
+</html>
